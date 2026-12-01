@@ -1,0 +1,70 @@
+# One-command local stack (CPU):  docker compose up -d --build
+# NVIDIA GPU (optional):  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#   Airflow UI  -> http://localhost:8080 (AIRFLOW_PORT in .env if 8080 is taken)  (DAG: ai_for_feedback_etl)
+#   Dashboard   -> http://localhost:8501
+#   PostgreSQL  -> localhost:5433, db = POSTGRES_DB from .env (connect Power BI here)
+name: ai-for-feedback
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
+    env_file: .env
+    environment:
+      # pipeline -> the postgres service (overrides localhost from .env)
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      PROJECT_ROOT: /opt/airflow/project
+      INPUT_CSV_PATH: /opt/airflow/project/all_reviews_combined.csv
+      HF_HOME: /opt/airflow/hf-cache
+      # Airflow itself
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/project/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # local dev only: no login screen
+    volumes:
+      - .:/opt/airflow/project
+      - hfcache:/opt/airflow/hf-cache      # model downloaded once, reused across restarts
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dashboard.Dockerfile
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    volumes:
+      - .:/app
+
+volumes:
+  pgdata:
+  hfcache:

@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.dump
+
+data/labels/manual_labels.csv
+docs/results/evaluation_report.md

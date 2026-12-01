@@ -1,0 +1,9 @@
+# Local run without Docker (Python 3.12). Airflow runs only through Docker.
+pandas>=2.2,<3
+python-dotenv==1.2.4
+psycopg2-binary==2.9.13
+torch==2.6.0
+transformers==4.57.1
+streamlit==1.67.0
+altair==6.3.0
+pytest==9.2.0
